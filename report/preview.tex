@@ -1,0 +1,20 @@
+% Standalone preview of the two sections. In the final report, copy the
+% preamble lines marked REQUIRED and \input the two section files.
+\documentclass{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}          % REQUIRED (tables)
+\usepackage{graphicx}          % REQUIRED (figures)
+\usepackage{xcolor}            % REQUIRED (\todo)
+\usepackage[numbers]{natbib}
+\usepackage{url}
+\providecommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}   % REQUIRED
+\providecommand{\assetdir}{../outputs}                    % REQUIRED: path to outputs/
+\input{\assetdir/tables/macros.tex}                       % REQUIRED
+\begin{document}
+\input{sections/experimental_setup.tex}
+\input{sections/results.tex}
+\bibliographystyle{plainnat}
+\bibliography{references_additions}
+\end{document}
