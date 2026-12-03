@@ -332,10 +332,10 @@ Future experiments should incorporate these configuration details into cache met
 - [x] Complete 100-example English pilot.
 - [x] Implement basic embedding caching.
 - [x] Implement seeded sampling.
-- [ ] Implement minibatch training.
-- [ ] Implement configuration-aware embedding caching.
+- [x] Implement minibatch training. (code; see Sec. 13)
+- [x] Implement configuration-aware embedding caching. (code; see Sec. 13)
 - [ ] Train the full English-only baseline.
-- [ ] Save model checkpoints and experiment metadata.
+- [x] Save model checkpoints and experiment metadata. (code; see Sec. 13)
 
 ### Evaluation
 
@@ -348,9 +348,9 @@ Future experiments should incorporate these configuration details into cache met
 
 ### Multilingual Adaptation
 
-- [ ] Implement uniform multilingual allocation.
-- [ ] Implement error-proportional targeted allocation.
-- [ ] Implement English-budget control.
+- [x] Implement uniform multilingual allocation. (code; see Sec. 13)
+- [x] Implement error-proportional targeted allocation. (code; see Sec. 13)
+- [x] Implement English-budget control. (code; see Sec. 13)
 - [ ] Run experiments with budgets of 100, 300, and 500 examples.
 - [ ] Compare average and worst-language performance.
 - [ ] Evaluate final models using M-RewardBench.
@@ -406,3 +406,49 @@ Evaluate whether distributing limited multilingual feedback toward lower-perform
 3. Worst-language accuracy.
 
 The primary research question is whether strategic multilingual preference allocation provides measurable benefits over uniform allocation and additional English-only training under the same data budget.
+
+---
+
+## 13. Experimental Pipeline (implemented December 3, 2026; not yet run on real data)
+
+All settings live in `src/config.py`. The order of execution is in `run_all.sh`.
+Code was verified end to end with `tests/test_pipeline_synthetic.py`, which uses synthetic data and a hashing encoder because Hugging Face was unreachable in the development sandbox.
+**No real-data results exist yet.**
+
+### E005 — Full English baseline (`src/train_full_baseline.py`)
+- Before training, reserve 500 English comparisons from `en_train` by prompt group (seed 42) for the English control.
+  Surplus rows from the last group are discarded, so no control prompt is seen in training.
+  The indices are saved to `data/processed/splits/en_control_indices.json`.
+- Train on the remaining `en_train` rows with minibatch Adam (lr 1e-3, batch 64, 20 epochs, no weight decay, seed 42).
+  The final checkpoint is kept; there is no validation-based selection.
+- Outputs: `outputs/checkpoints/baseline_en.pt` (+ `.json` metadata with parameter hash) and `outputs/results/baseline.json`.
+  The results file holds per-language accuracy, BT loss, Wilson 95% CIs and truncation rates.
+- Status: **pending run**.
+
+### E006 — Adaptation grid (`src/adapt.py`)
+- Strategies: uniform, targeted (Eq. 4), English control. Budgets: 100/300/500. Seeds: 0, 1, 2. That is 27 runs.
+- Every run reloads `baseline_en.pt` and asserts its hash. It then fine-tunes on the B examples only (lr 1e-3, batch 16, 10 epochs, fresh Adam).
+- Counts use largest-remainder rounding. Uniform is 34/33/33 at B=100, 100/100/100 at B=300 and 167/167/166 at B=500.
+- Sampling is nested: one permutation per (seed, language), and each run takes a prefix of it.
+- The sharpened variant (tau = 2, 4) is added automatically if the baseline spread is within the 95% half-width (`--sharpen auto`).
+- Status: **pending run**.
+
+### E007 — Final test (`src/evaluate_mrewardbench.py`)
+- M-RewardBench FR/ES/DE and RewardBench (EN, `filtered` split). Dataset IDs need to be verified in `config.py`.
+- Counts exact prompt overlap with all MixReward splits and reports accuracy with and without the overlapping prompts.
+- Status: **pending run**.
+
+### Report assets (`src/make_report_assets.py`)
+- Writes `outputs/tables/{baseline,allocation,main_results,paired,mrb_results,macros}.tex` and `outputs/figures/*.pdf`.
+- Paired bootstrap (2,000 resamples over validation pairs) for targeted vs uniform and each strategy vs the English control.
+
+### Bug found in first real run (December 3, 2026): truncation produced tied pairs
+- The first full run used right-truncation of the formatted text.
+  When a prompt alone exceeded 512 tokens, the response was cut off entirely, so chosen and rejected embeddings were identical.
+- Identical-pair rate under v1: en_train 9.4%, en_val 10.5%, fr_val 1.9%, es_val 2.2%, de_val 1.6%, benchmarks 0.4–0.8%.
+- Ties count as errors, so English validation accuracy (59.4%) was depressed by up to 10.5 pp.
+  All v1 results (baseline 59.4/65.3/62.4/57.7; B=300 targeted 91/98/111) are **superseded** and must not be reported.
+- Fix (truncation policy v2, `config.TRUNCATION_POLICY`): the response gets priority, the prompt keeps at least 128 tokens and is cut from the left.
+  The cache key includes the policy, so everything is re-encoded.
+  Tie rate is now reported per language; `tests/test_pipeline_synthetic.py` and `tests/test_truncation.py` guard against regression.
+- Status: **re-run pending**.

@@ -4,3 +4,5 @@ torch
 transformers
 sentencepiece
 scikit-learn
+numpy
+matplotlib
